@@ -1,4 +1,15 @@
-$ListaRepos = Join-Path $PSScriptRoot '.\assets\repos_examen.txt'
+param(
+	[Parameter(Mandatory = $true, Position = 0)]
+	[ValidateNotNullOrEmpty()]
+	[string]$ReposFile
+)
+
+$ListaRepos = if ([System.IO.Path]::IsPathRooted($ReposFile)) {
+	$ReposFile
+}
+else {
+	Join-Path $PSScriptRoot $ReposFile
+}
 
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
 	throw 'Git no está instalado o no está disponible en PATH.'
@@ -19,32 +30,22 @@ try {
 		$repo = $linea.Trim()
 		if (-not $repo -or $repo.StartsWith('#')) { continue }
 
-		$usuario, $nombreRepo = $repo -split '/', 2
-		$urlRepo = "https://github.com/$repo.git"
-
+		$urlRepo = $repo
+		$user = ([System.Uri]$urlRepo).Segments[1].TrimEnd('/')
 		git ls-remote -- $urlRepo *>$null
 		if ($LASTEXITCODE -ne 0) {
 			Write-Warning "El repositorio no existe o no es accesible: $repo"
 			$errores++
 			continue
 		}
-
-		git clone -- $urlRepo
+		$folderName = Join-Path $LocalPath $user
+		git clone -- $urlRepo $folderName
 		if ($LASTEXITCODE -ne 0) {
 			Write-Warning "No se pudo clonar: $repo"
 			$errores++
 			continue
 		}
 
-		$carpetaClonada = Join-Path $LocalPath $nombreRepo
-		$carpetaUsuario = Join-Path $LocalPath $usuario
-		if (Test-Path -LiteralPath $carpetaUsuario) {
-			Write-Warning "Ya existe una carpeta para el usuario '$usuario', se omite el renombrado de: $repo"
-			Remove-Item -Path $carpetaClonada -Recurse -Force -Confirm:$false
-
-			continue
-		}
-		Rename-Item -LiteralPath $carpetaClonada -NewName $usuario -ErrorAction Stop
 	}
 	if ($errores -gt 0) { throw "No se pudieron clonar $errores repositorios." }
 }
